@@ -3,6 +3,7 @@ package com.hookforge.endpoint.service;
 
 import com.hookforge.endpoint.WebhookEndpoint;
 import com.hookforge.endpoint.repository.WebhookEndpointRepository;
+
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -15,14 +16,16 @@ public class WebhookEndpointService {
 
     private final WebhookEndpointRepository repository;
 
-    public WebhookEndpointService(WebhookEndpointRepository repository) {
+    public WebhookEndpointService(
+            WebhookEndpointRepository repository) {
         this.repository = repository;
     }
 
     public WebhookEndpoint registerEndpoint(String url) {
 
         if (url == null || url.isBlank()) {
-            throw new IllegalArgumentException("Webhook URL cannot be empty");
+            throw new IllegalArgumentException(
+                    "Webhook URL cannot be empty");
         }
 
         WebhookEndpoint endpoint = new WebhookEndpoint();
@@ -34,6 +37,7 @@ public class WebhookEndpointService {
     }
 
     private String generateSecret() {
+
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
 
@@ -41,30 +45,43 @@ public class WebhookEndpointService {
                 .withoutPadding()
                 .encodeToString(bytes);
     }
+
+    // Get all endpoints (active + inactive)
     public List<WebhookEndpoint> getAllEndpoints() {
-    return repository.findAll();
-}
-public Optional<WebhookEndpoint> getEndpointById(Long id) {
-    return repository.findById(id);
-}
-public void deactivateEndpoint(Long id) {
+        return repository.findAll();
+    }
 
-    WebhookEndpoint endpoint = repository.findById(id)
-            .orElseThrow(() ->
-                    new RuntimeException("Endpoint not found"));
+    // Get only active endpoints
+    public List<WebhookEndpoint> getAllActiveEndpoints() {
+        return repository.findByActiveTrue();
+    }
 
-    endpoint.setActive(false);
+    // Get endpoint by ID
+    public Optional<WebhookEndpoint> getEndpointById(Long id) {
+        return repository.findById(id);
+    }
 
-    repository.save(endpoint);
-}
-public void activateEndpoint(Long id) {
+    // Deactivate endpoint
+    public void deactivateEndpoint(Long id) {
 
-    WebhookEndpoint endpoint = repository.findById(id)
-            .orElseThrow(() ->
-                    new RuntimeException("Endpoint not found"));
+        WebhookEndpoint endpoint = repository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Endpoint not found"));
 
-    endpoint.setActive(true);
+        endpoint.setActive(false);
 
-    repository.save(endpoint);
-}
+        repository.save(endpoint);
+    }
+
+    // Activate endpoint
+    public void activateEndpoint(Long id) {
+
+        WebhookEndpoint endpoint = repository.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Endpoint not found"));
+
+        endpoint.setActive(true);
+
+        repository.save(endpoint);
+    }
 }
