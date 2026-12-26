@@ -1,13 +1,11 @@
-
 package com.hookforge.delivery.service;
 
 import com.hookforge.delivery.DeliveryStatus;
 import com.hookforge.delivery.WebhookDelivery;
 import com.hookforge.delivery.repository.WebhookDeliveryRepository;
-
 import com.hookforge.event.WebhookEvent;
 import com.hookforge.endpoint.WebhookEndpoint;
-import com.hookforge.endpoint.service.WebhookEndpointService;
+import com.hookforge.subscription.service.WebhookSubscriptionService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,21 +16,23 @@ import java.util.List;
 public class WebhookDeliveryService {
 
     private final WebhookDeliveryRepository deliveryRepository;
-    private final WebhookEndpointService endpointService;
+    private final WebhookSubscriptionService subscriptionService;
 
     public WebhookDeliveryService(
             WebhookDeliveryRepository deliveryRepository,
-            WebhookEndpointService endpointService) {
+            WebhookSubscriptionService subscriptionService) {
 
         this.deliveryRepository = deliveryRepository;
-        this.endpointService = endpointService;
+        this.subscriptionService = subscriptionService;
     }
 
     @Transactional
     public List<WebhookDelivery> createDeliveries(WebhookEvent event) {
 
         List<WebhookEndpoint> endpoints =
-                endpointService.getAllActiveEndpoints();
+                subscriptionService.getActiveEndpointsForEvent(
+                        event.getEventType()
+                );
 
         List<WebhookDelivery> deliveries = endpoints.stream()
                 .map(endpoint -> {
