@@ -44,6 +44,11 @@ public class WebhookDelivery {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+    @Column(columnDefinition = "TEXT")
+private String responseBody;
+
+@Column(columnDefinition = "TEXT")
+private String errorMessage;
 
     public WebhookDelivery() {
     }
@@ -108,4 +113,20 @@ public class WebhookDelivery {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+    public String getResponseBody() {
+    return responseBody;
+}
+
+public void setResponseBody(String responseBody) {
+    this.responseBody = responseBody;
+}
+
+public String getErrorMessage() {
+    return errorMessage;
+}
+
+public void setErrorMessage(String errorMessage) {
+    this.errorMessage = errorMessage;
+}
+    
 }
