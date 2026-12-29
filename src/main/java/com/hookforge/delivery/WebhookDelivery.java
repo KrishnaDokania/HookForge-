@@ -49,6 +49,14 @@ private String responseBody;
 
 @Column(columnDefinition = "TEXT")
 private String errorMessage;
+@Column(name = "next_retry_at")
+private LocalDateTime nextRetryAt;
+public LocalDateTime getNextRetryAt() {
+    return nextRetryAt;
+}
+public void setNextRetryAt(LocalDateTime nextRetryAt) {
+    this.nextRetryAt = nextRetryAt;
+}
 
     public WebhookDelivery() {
     }

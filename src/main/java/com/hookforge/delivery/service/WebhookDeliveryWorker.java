@@ -36,73 +36,107 @@ public class WebhookDeliveryWorker {
     public void processPendingDeliveries() {
 
       List<WebhookDelivery> deliveries =
-        deliveryRepository.findByStatusWithDetails(
-                DeliveryStatus.PENDING
+        deliveryRepository.findEligibleDeliveries(
+                DeliveryStatus.PENDING,
+                LocalDateTime.now()
         );
         for (WebhookDelivery delivery : deliveries) {
             deliver(delivery);
         }
     }
 
-    private void deliver(WebhookDelivery delivery) {
+ private void deliver(WebhookDelivery delivery) {
 
-        try {
-            delivery.setStatus(DeliveryStatus.PROCESSING);
-            delivery.setAttempts(delivery.getAttempts() + 1);
-            delivery.setLastAttemptAt(LocalDateTime.now());
-
-            deliveryRepository.save(delivery);
-
-            String payload = objectMapper.writeValueAsString(
-                    delivery.getEvent().getPayload()
-            );
-
-            String signature = generateSignature(
-                    payload,
-                    delivery.getEndpoint().getSecret()
-            );
-
-            var response = restClient.post()
-        .uri(delivery.getEndpoint().getUrl())
-        .header("Content-Type", "application/json")
-        .header("X-HookForge-Event",
-                delivery.getEvent().getEventType())
-        .header("X-HookForge-Delivery",
-                delivery.getId().toString())
-        .header("X-HookForge-Signature", signature)
-        .body(payload)
-        .exchange((request, clientResponse) -> {
-            int statusCode = clientResponse.getStatusCode().value();
-
-            String responseBody = new String(
-                    clientResponse.getBody().readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8
-            );
-
-            return new Object[] { statusCode, responseBody };
-        });
-
-int statusCode = (int) response[0];
-String responseBody = (String) response[1];
-
-delivery.setResponseCode(statusCode);
-delivery.setResponseBody(responseBody);
-delivery.setErrorMessage(null);
-
-if (statusCode >= 200 && statusCode < 300) {
-    delivery.setStatus(DeliveryStatus.SUCCESS);
-} else {
-    delivery.setStatus(DeliveryStatus.FAILED);
-}
-
-        } catch (Exception e) {
-
-            delivery.setStatus(DeliveryStatus.FAILED);
-            delivery.setErrorMessage(e.getMessage());
-        }
+    try {
+        delivery.setStatus(DeliveryStatus.PROCESSING);
+        delivery.setAttempts(delivery.getAttempts() + 1);
+        delivery.setLastAttemptAt(LocalDateTime.now());
 
         deliveryRepository.save(delivery);
+
+        String payload = objectMapper.writeValueAsString(
+                delivery.getEvent().getPayload()
+        );
+
+        String signature = generateSignature(
+                payload,
+                delivery.getEndpoint().getSecret()
+        );
+
+        var response = restClient.post()
+                .uri(delivery.getEndpoint().getUrl())
+                .header("Content-Type", "application/json")
+                .header("X-HookForge-Event",
+                        delivery.getEvent().getEventType())
+                .header("X-HookForge-Delivery",
+                        delivery.getId().toString())
+                .header("X-HookForge-Signature", signature)
+                .body(payload)
+                .exchange((request, clientResponse) -> {
+
+                    int statusCode =
+                            clientResponse.getStatusCode().value();
+
+                    String responseBody = new String(
+                            clientResponse.getBody().readAllBytes(),
+                            StandardCharsets.UTF_8
+                    );
+
+                    return new Object[]{statusCode, responseBody};
+                });
+
+        int statusCode = (int) response[0];
+        String responseBody = (String) response[1];
+
+        delivery.setResponseCode(statusCode);
+        delivery.setResponseBody(responseBody);
+
+        if (statusCode >= 200 && statusCode < 300) {
+
+            delivery.setStatus(DeliveryStatus.SUCCESS);
+            delivery.setErrorMessage(null);
+            delivery.setNextRetryAt(null);
+
+        } else {
+
+            delivery.setErrorMessage(
+                    "HTTP Error: " + statusCode
+            );
+
+            scheduleRetry(delivery);
+        }
+
+    } catch (Exception e) {
+
+        delivery.setErrorMessage(e.getMessage());
+        scheduleRetry(delivery);
     }
+
+    deliveryRepository.save(delivery);
+}
+
+private void scheduleRetry(WebhookDelivery delivery) {
+
+    int attempts = delivery.getAttempts();
+
+    int[] retryDelays = {10, 30, 60, 300};
+
+    if (attempts >= 5) {
+
+        delivery.setStatus(DeliveryStatus.FAILED);
+        delivery.setNextRetryAt(null);
+
+    } else {
+
+        delivery.setStatus(DeliveryStatus.PENDING);
+
+        int delay = retryDelays[attempts - 1];
+
+        delivery.setNextRetryAt(
+                LocalDateTime.now().plusSeconds(delay)
+        );
+    }
+}
 
     private String generateSignature(String payload, String secret)
             throws Exception {
