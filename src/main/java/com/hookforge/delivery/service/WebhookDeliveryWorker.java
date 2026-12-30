@@ -32,19 +32,40 @@ public class WebhookDeliveryWorker {
         this.restClient = RestClient.builder().build();
     }
 
-    @Scheduled(fixedDelay = 5000)
-    public void processPendingDeliveries() {
+  @Scheduled(fixedDelay = 5000)
+public void processPendingDeliveries() {
 
-      List<WebhookDelivery> deliveries =
-        deliveryRepository.findEligibleDeliveries(
-                DeliveryStatus.PENDING,
-                LocalDateTime.now()
-        );
-        for (WebhookDelivery delivery : deliveries) {
-            deliver(delivery);
-        }
+    // Recover deliveries stuck in PROCESSING for 5 minutes
+    List<WebhookDelivery> stuckDeliveries =
+            deliveryRepository.findStuckDeliveries(
+                    DeliveryStatus.PROCESSING,
+                    LocalDateTime.now().minusMinutes(5)
+            );
+
+    for (WebhookDelivery delivery : stuckDeliveries) {
+
+    if (delivery.getAttempts() >= 5) {
+        delivery.setStatus(DeliveryStatus.FAILED);
+        delivery.setNextRetryAt(null);
+    } else {
+        delivery.setStatus(DeliveryStatus.PENDING);
+        delivery.setNextRetryAt(LocalDateTime.now());
     }
 
+    deliveryRepository.save(delivery);
+}
+
+    // Process eligible pending deliveries
+    List<WebhookDelivery> deliveries =
+            deliveryRepository.findEligibleDeliveries(
+                    DeliveryStatus.PENDING,
+                    LocalDateTime.now()
+            );
+
+    for (WebhookDelivery delivery : deliveries) {
+        deliver(delivery);
+    }
+}
  private void deliver(WebhookDelivery delivery) {
 
     try {
@@ -122,20 +143,23 @@ private void scheduleRetry(WebhookDelivery delivery) {
     int[] retryDelays = {10, 30, 60, 300};
 
     if (attempts >= 5) {
-
         delivery.setStatus(DeliveryStatus.FAILED);
         delivery.setNextRetryAt(null);
-
-    } else {
-
-        delivery.setStatus(DeliveryStatus.PENDING);
-
-        int delay = retryDelays[attempts - 1];
-
-        delivery.setNextRetryAt(
-                LocalDateTime.now().plusSeconds(delay)
-        );
+        return;
     }
+
+    if (attempts < 1) {
+        delivery.setStatus(DeliveryStatus.FAILED);
+        delivery.setNextRetryAt(null);
+        return;
+    }
+
+    int delay = retryDelays[attempts - 1];
+
+    delivery.setStatus(DeliveryStatus.PENDING);
+    delivery.setNextRetryAt(
+            LocalDateTime.now().plusSeconds(delay)
+    );
 }
 
     private String generateSignature(String payload, String secret)

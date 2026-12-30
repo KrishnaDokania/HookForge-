@@ -36,4 +36,14 @@ public interface WebhookDeliveryRepository
             @Param("status") DeliveryStatus status,
             @Param("currentTime") LocalDateTime currentTime
     );
+    @Query("""
+    SELECT d
+    FROM WebhookDelivery d
+    WHERE d.status = :status
+    AND d.lastAttemptAt < :cutoffTime
+""")
+List<WebhookDelivery> findStuckDeliveries(
+        @Param("status") DeliveryStatus status,
+        @Param("cutoffTime") LocalDateTime cutoffTime
+);
 }
